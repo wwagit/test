@@ -2,10 +2,8 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 
-# 核心修改：适配你D盘raw文件夹的实际文件
-DATA_DIR = Path("D:/raw")  # D盘raw文件夹路径
-MAIN_DATA_FILE = "main_data_advanced.csv"  # 主数据文件名
-# 只保留你实际存在的5个年度OD矩阵（移除od_matrix.csv，避免维度错误）
+DATA_DIR = Path("D:/raw")  
+MAIN_DATA_FILE = "main_data_advanced.csv"  
 OD_MATRIX_FILES = [
     "od_matrix_2019.csv",
     "od_matrix_2020.csv",
@@ -17,18 +15,15 @@ OD_YEARS = [2019, 2020, 2021, 2022, 2023]  # 对应5个文件的年份
 
 
 def load_main_data():
-    """加载主数据集（修复year列不存在的问题）"""
     file_path = DATA_DIR / MAIN_DATA_FILE
     if not file_path.exists():
         raise FileNotFoundError(f"主数据集不存在：{file_path}")
-    # 删掉parse_dates=["year"]，避免列名报错
     df = pd.read_csv(file_path, index_col=0)
     print(f"✅ 主数据加载完成 → 路径：{file_path}，形状：{df.shape}")
     return df
 
 
 def load_od_matrices():
-    """加载OD矩阵（移除错误文件，仅加载5个年度矩阵）"""
     od_matrices = {}
     for year, file_name in zip(OD_YEARS, OD_MATRIX_FILES):
         file_path = DATA_DIR / file_name
@@ -76,9 +71,8 @@ def load_all_data():
     
     return main_df, od_matrices
 
-# 2. 修复主数据维度分类（解决作用域问题）
+# 2. 修复主数据维度分类
 def classify_main_data(main_df):
-    # 直接在筛选逻辑中定义维度，避免作用域冲突
     dim_data = {
         "数据流动": main_df[[c for c in ["跨境数据传输量","数据中心数量","API调用量"] if c in main_df.columns]],
         "经济发展": main_df[[c for c in ["GDP","人均GDP","数字经济规模"] if c in main_df.columns]],
@@ -108,14 +102,12 @@ def analyze_od(od_matrices):
     print(f"流出Top3：{mat_2023.sum(axis=1).nlargest(3).to_dict()}")
     print(f"流入Top3：{mat_2023.sum(axis=0).nlargest(3).to_dict()}")
 
-# 运行
 if __name__ == "__main__":
     main_df, od_matrices = load_all_data()
     classify_main_data(main_df)
     analyze_od(od_matrices)
 print("\n✅ 分析完成！趋势图已保存至D:/raw/od_trend.png")
 
-# 核心配置
 DATA_DIR = "D:/raw"
 plt.rcParams['font.sans-serif'] = ['SimHei']
 
@@ -123,17 +115,17 @@ plt.rcParams['font.sans-serif'] = ['SimHei']
 df = pd.read_csv(f"{DATA_DIR}/main_data_advanced.csv", index_col=0)
 df_num = df.select_dtypes(include=[np.number]).copy()
 
-# 2. 缺失值处理（仅用KNN插补，避免复杂对比）
+# 2. 缺失值处理
 df_imputed = pd.DataFrame(
     KNNImputer(n_neighbors=5).fit_transform(df_num),
     columns=df_num.columns, index=df_num.index
 )
 
-# 3. 异常值检测（仅用IsolationForest）
+# 3. 异常值检测
 iso = IsolationForest(contamination=0.05, random_state=42)
 df_clean = df_imputed[iso.fit_predict(df_imputed) == 1]
 
-# 4. 数据变换（Yeo-Johnson）
+# 4. 数据变换
 pt = PowerTransformer(method='yeo-johnson')
 df_trans = pd.DataFrame(pt.fit_transform(df_clean), columns=df_clean.columns)
 
@@ -143,7 +135,6 @@ vif["列名"] = df_trans.columns[:10]
 vif["VIF"] = [variance_inflation_factor(df_trans.iloc[:, :10].values, i) for i in range(10)]
 df_final = df_trans.drop(columns=vif[vif["VIF"]>10]["列名"])
 
-# 输出结果
 df_final.to_csv(f"{DATA_DIR}/preprocessed_data.csv", index=False)
 with open(f"{DATA_DIR}/报告.txt", 'w') as f:
     f.write(f"预处理完成：\n原始形状：{df_num.shape}\n最终形状：{df_final.shape}")
@@ -153,27 +144,27 @@ print("✅ 预处理完成！无维度错误")
 DATA_DIR = "D:/raw"
 plt.rcParams['font.sans-serif'] = ['SimHei']
 
-# ====================== 1. 加载数据（仅保留基础读取） ======================
-# 加载主数据（只取前10列数值列）
+# ====================== 1. 加载数据 ======================
+# 加载主数据
 df_main = pd.read_csv(f"{DATA_DIR}/main_data_advanced.csv", index_col=0)
 numeric_cols = df_main.select_dtypes(include=[np.number]).columns[:10]  # 只取前10列
 df_num = df_main[numeric_cols].dropna()
 
-# 加载2023年OD矩阵（只分析单一年份）
+# 加载2023年OD矩阵
 od_2023 = pd.read_csv(f"{DATA_DIR}/od_matrix_2023.csv", index_col=0)
 cities = od_2023.index.tolist()
 
-# ====================== 2. 描述性统计（仅基础指标） ======================
+# ====================== 2. 描述性统计 ======================
 # 五数概括+均值/标准差
 desc_stats = df_num.describe()
-# 正态性检验（仅Shapiro）
+# 正态性检验
 norm_test = pd.DataFrame(
     [stats.shapiro(df_num[col])[1] for col in numeric_cols],
     index=numeric_cols, columns=['Shapiro-p值']
 )
 norm_test['是否正态'] = norm_test['Shapiro-p值'] > 0.05
 
-# ====================== 3. 可视化（仅基础图表） ======================
+# ====================== 3. 可视化 ======================
 # 1) OD矩阵热力图
 plt.figure(figsize=(8,6))
 plt.imshow(od_2023.values, cmap='Reds')
@@ -184,22 +175,22 @@ plt.title('2023年城市数据流动热力图')
 plt.savefig(f"{DATA_DIR}/od_heatmap.png", dpi=300)
 plt.close()
 
-# 2) 某指标直方图（取第一列）
+# 2) 某指标直方图
 plt.figure(figsize=(6,4))
 plt.hist(df_num.iloc[:,0], bins=10, edgecolor='black')
 plt.title(f"{numeric_cols[0]}分布")
 plt.savefig(f"{DATA_DIR}/histogram.png", dpi=300)
 plt.close()
 
-# ====================== 4. 相关性分析（仅Pearson） ======================
+# ====================== 4. 相关性分析 ======================
 pearson_corr = df_num.corr(method='pearson')
 
-# ====================== 5. 输出结果（仅基础文件） ======================
+# ====================== 5. 输出结果 ======================
 desc_stats.to_csv(f"{DATA_DIR}/desc_stats.csv")
 norm_test.to_csv(f"{DATA_DIR}/norm_test.csv")
 pearson_corr.to_csv(f"{DATA_DIR}/pearson_corr.csv")
 
-# 报告（极简）
+# 报告
 with open(f"{DATA_DIR}/simple_report.txt", 'w', encoding='utf-8') as f:
     f.write(f"""
 极简探索性分析报告
@@ -220,7 +211,7 @@ plt.rcParams['font.sans-serif'] = ['SimHei']
 plt.rcParams['axes.unicode_minus'] = False
 
 # ====================== 1. 数据准备 ======================
-# 加载并预处理数据（只取数值列，删除缺失值）
+# 加载并预处理数据
 df_main = pd.read_csv(f"{DATA_DIR}/main_data_advanced.csv", index_col=0)
 numeric_cols = df_main.select_dtypes(include=[np.number]).columns
 df_num = df_main[numeric_cols].dropna()
@@ -231,7 +222,7 @@ df_scaled = scaler.fit_transform(df_num)
 df_scaled = pd.DataFrame(df_scaled, columns=numeric_cols, index=df_num.index)
 
 # ====================== 2. 基础检验（KMO + Bartlett） ======================
-# 2.1 KMO检验（简化版）
+# 2.1 KMO检验
 def kmo_test(data):
     corr = np.corrcoef(data.T)
     inv_corr = np.linalg.inv(corr)
@@ -266,14 +257,14 @@ n1 = sum(eigenvalues > 1)
 # 方法2：累计方差≥85%
 cum_var = np.cumsum(explained_variance)
 n2 = next(i+1 for i, v in enumerate(cum_var) if v >= 0.85)
-# 方法3：碎石图（可视化）
+# 方法3：碎石图
 plt.figure(figsize=(8,4))
 plt.plot(range(1, len(eigenvalues)+1), eigenvalues, 'o-', label='特征值')
 plt.axhline(y=1, color='r', linestyle='--', label='特征值=1')
 plt.xlabel('主成分序号'); plt.ylabel('特征值'); plt.title('PCA碎石图')
 plt.legend(); plt.grid(True); plt.savefig(f"{DATA_DIR}/scree_plot.png", dpi=300)
 plt.close()
-# 方法4：平行分析（简化版，取前10个特征值对比）
+# 方法4：平行分析
 np.random.seed(42)
 random_data = np.random.normal(size=df_scaled.shape)
 random_pca = PCA().fit(random_data)
@@ -312,12 +303,12 @@ scores_df = pd.DataFrame(
     index=df_num.index,
     columns=[f'主成分{i+1}得分' for i in range(n_final)]
 )
-# 综合得分（按方差贡献率加权）
+# 综合得分
 weights = explained_variance[:n_final] / sum(explained_variance[:n_final])
 scores_df['综合得分'] = np.dot(scores, weights)
 scores_df['排名'] = scores_df['综合得分'].rank(ascending=False)
 
-# 3.5 双标图（简化版）
+# 3.5 双标图
 plt.figure(figsize=(10,8))
 # 绘制样本点
 plt.scatter(pca_result[:,0], pca_result[:,1], alpha=0.6)
